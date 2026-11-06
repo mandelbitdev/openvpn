@@ -402,6 +402,10 @@ typedef int MIB_TCP_STATE;
 #define IPPROTO_MPTCP 262
 #endif
 
+#if defined(TARGET_LINUX) && !defined(SOL_MPTCP)
+#define SOL_MPTCP 284
+#endif
+
 /*
  * Define type sa_family_t if it isn't defined in the socket headers
  */
