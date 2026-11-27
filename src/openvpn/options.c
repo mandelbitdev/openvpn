@@ -2387,6 +2387,24 @@ pre_connect_save(struct options *o)
     o->pre_connect->comp = o->comp;
 }
 
+static struct dns_options
+clone_pre_connect_dns_options(const struct options *options)
+{
+    const struct options_pre_connect *pp = options->pre_connect;
+    /* The server parses outgoing updates with a temporary options struct. */
+    if (!pp)
+    {
+        return (struct dns_options){ .gc = gc_new() };
+    }
+
+    /* Pull preprocessing moves local servers to servers_prepull before saving. */
+    ASSERT(!options->pull || !pp->dns_options.servers);
+    struct gc_arena gc = gc_new();
+    struct dns_options dns = clone_dns_options(&pp->dns_options, &gc);
+    dns.gc = gc;
+    return dns;
+}
+
 void
 pre_connect_restore(struct options *o, struct gc_arena *gc)
 {
@@ -2427,9 +2445,7 @@ pre_connect_restore(struct options *o, struct gc_arena *gc)
 
         /* Free DNS options and reset them to pre-pull state */
         gc_free(&o->dns_options.gc);
-        struct gc_arena dns_gc = gc_new();
-        o->dns_options = clone_dns_options(&pp->dns_options, &dns_gc);
-        o->dns_options.gc = dns_gc;
+        o->dns_options = clone_pre_connect_dns_options(o);
 
         if (pp->client_nat_defined)
         {
@@ -3616,11 +3632,26 @@ reset_redirect_gateway(struct options *options, struct env_set *es)
     env_set_del(es, "route_redirect_gateway_ipv6");
 }
 
+/**
+ * @brief Install DNS options rebuilt from the pre-connect snapshot.
+ *
+ * For a `dns` update, apply the first pushed directive to the snapshot copy
+ * before calling. For `-dns`, pass the copy as-is.
+ *
+ * @param options Options to update. Its current `--dns-updown` and
+ *                `--dhcp-option` values carry over.
+ * @param dns Replacement DNS options. This function takes ownership of `dns.gc`.
+ */
 static void
-reset_dns_options(struct options *options)
+replace_dns_options(struct options *options, struct dns_options dns)
 {
-    gc_free(&options->dns_options.gc);
-    CLEAR(options->dns_options);
+    struct dns_options *current = &options->dns_options;
+
+    dns.updown = current->updown;
+    dns.updown_flags = current->updown_flags;
+    dns.from_dhcp = current->from_dhcp;
+    gc_free(&current->gc);
+    *current = dns;
 }
 
 static void
@@ -3646,7 +3677,6 @@ reset_dhcp_options(struct options *options, struct env_set *es)
     CLEAR(o->domain_search_list);
     o->disable_nbt = 0;
     o->dhcp_options = 0;
-    CLEAR(options->dns_options.from_dhcp);
 
 #if defined(TARGET_ANDROID)
     o->http_proxy_port = 0;
@@ -3655,6 +3685,7 @@ reset_dhcp_options(struct options *options, struct env_set *es)
 #else  /* if defined(_WIN32) || defined(TARGET_ANDROID) */
     delete_all_dhcp_fo(options, &es->list);
 #endif /* if defined(_WIN32) || defined(TARGET_ANDROID) */
+    CLEAR(options->dns_options.from_dhcp);
 }
 
 void
@@ -3712,7 +3743,7 @@ remove_option(struct context *c, struct options *options, char *p[], bool is_inl
     else if (streq(p[0], "dns") && !p[1])
     {
         VERIFY_PERMISSION(OPT_P_DHCPDNS);
-        reset_dns_options(options);
+        replace_dns_options(options, clone_pre_connect_dns_options(options));
     }
     else if (streq(p[0], "topology") && !p[1])
     {
@@ -3806,12 +3837,11 @@ check_route6_option(struct options *options, char *p[], const msglvl_t msglevel,
 }
 
 static bool
-check_dns_option(struct options *options, char *p[], const msglvl_t msglevel, bool pull_mode)
+add_dns_option(struct dns_options *dns, char *p[], const msglvl_t msglevel, bool pull_mode)
 {
     if (streq(p[1], "search-domains") && p[2])
     {
-        if (!dns_domain_list_append(&options->dns_options.search_domains, &p[2],
-                                    &options->dns_options.gc))
+        if (!dns_domain_list_append(&dns->search_domains, &p[2], &dns->gc))
         {
             msg(msglevel, "--dns %s contain invalid characters", p[1]);
             return false;
@@ -3826,8 +3856,7 @@ check_dns_option(struct options *options, char *p[], const msglvl_t msglevel, bo
             return false;
         }
 
-        struct dns_server *server =
-            dns_server_get(&options->dns_options.servers, priority, &options->dns_options.gc);
+        struct dns_server *server = dns_server_get(&dns->servers, priority, &dns->gc);
 
         if (streq(p[3], "address"))
         {
@@ -3843,7 +3872,7 @@ check_dns_option(struct options *options, char *p[], const msglvl_t msglevel, bo
         }
         else if (streq(p[3], "resolve-domains"))
         {
-            if (!dns_domain_list_append(&server->domains, &p[4], &options->dns_options.gc))
+            if (!dns_domain_list_append(&server->domains, &p[4], &dns->gc))
             {
                 msg(msglevel, "--dns server %ld: %s contain invalid characters", priority, p[3]);
                 return false;
@@ -3963,12 +3992,17 @@ update_option(struct context *c, struct options *options, char *p[], bool is_inl
         if (!(options->push_update_options_found & OPT_P_U_DNS))
         {
             VERIFY_PERMISSION(OPT_P_DHCPDNS);
-            if (!check_dns_option(options, p, msglevel, pull_mode))
+            /* Apply the first DNS option to the saved local configuration. */
+            struct dns_options dns = clone_pre_connect_dns_options(options);
+            if (!add_dns_option(&dns, p, msglevel, pull_mode))
             {
+                gc_free(&dns.gc);
                 goto err;
             }
-            reset_dns_options(options);
+            replace_dns_options(options, dns);
             options->push_update_options_found |= OPT_P_U_DNS;
+            /* Skip add_option() to avoid adding this twice. */
+            return;
         }
     }
     else if (streq(p[0], "dhcp-option") && p[1] && !p[3])
@@ -6409,7 +6443,7 @@ add_option(struct options *options, char *p[], bool is_inline, const char *file,
     else if (streq(p[0], "dns") && p[1])
     {
         VERIFY_PERMISSION(OPT_P_DHCPDNS);
-        if (!check_dns_option(options, p, msglevel, pull_mode))
+        if (!add_dns_option(&options->dns_options, p, msglevel, pull_mode))
         {
             goto err;
         }

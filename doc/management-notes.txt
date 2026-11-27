@@ -1210,9 +1210,13 @@ Send a message to every connected client to update options at runtime.
 The updatable options are: "block-ipv6", "block-outside-dns", "dhcp-option",
 "dns", "ifconfig", "ifconfig-ipv6", "redirect-gateway", "redirect-private",
 "route", "route-gateway", "route-ipv6", "route-metric", "topology",
-"tun-mtu", "keepalive". When a valid option is pushed, the receiving client will
-delete every previous value and set new value, so the update of the option will
-not be incremental even when theoretically possible (ex. with "redirect-gateway").
+"tun-mtu", "keepalive". When a valid option is pushed, the receiving client
+replaces its previous values as a group. This also applies to options such as
+"redirect-gateway" that could otherwise be updated incrementally.
+For "dns", the client combines the new pushed values with its local "dns"
+configuration using the same rules as the initial pull. An update with "-dns"
+removes the pushed values and restores the local "dns" configuration.
+
 The '-' symbol in front of an option means the option should be removed.
 When an option is used with '-', it cannot take any parameter.
 The '?' symbol in front of an option means the option's update is optional
