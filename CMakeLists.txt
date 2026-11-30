@@ -41,6 +41,15 @@ option(ENABLE_PKCS11 "BUILD with pkcs11-helper" ON)
 option(USE_WERROR "Treat compiler warnings as errors (-Werror)" ON)
 option(FAKE_ANDROID "Target Android but do not use actual cross compile/Android cmake to build for simple compile checks on Linux")
 option(ENABLE_DEBUG "Enable building with debug" OFF)
+option(ENABLE_DCO_VPP "Build the VPP OpenVPN API client" OFF)
+if(ENABLE_DCO_VPP)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        message(FATAL_ERROR "VPP currently supports Linux only")
+    endif()
+    find_path(VPP_INCLUDE_DIR vapi/vapi.h REQUIRED)
+    find_path(VPP_OVPN_API_INCLUDE_DIR ovpn.api.vapi.h REQUIRED)
+    find_library(VPP_API_LIBRARY vapiclient REQUIRED)
+endif()
 
 option(ENABLE_DNS_UPDOWN_BY_DEFAULT "Run --dns-updown hook by default" ON)
 set(DNS_UPDOWN_PATH "${CMAKE_INSTALL_PREFIX}/libexec/openvpn/dns-updown" CACHE STRING "Default location for the DNS up/down script")
@@ -470,6 +479,10 @@ set(SOURCE_FILES
     src/openvpn/crypto_mbedtls.h
     src/openvpn/cryptoapi.c
     src/openvpn/cryptoapi.h
+    src/openvpn/dco_vpp.c
+    src/openvpn/dco_vpp.h
+    src/openvpn/dco_vpp_api.c
+    src/openvpn/dco_vpp_api.h
     src/openvpn/dco.c
     src/openvpn/dco.h
     src/openvpn/dco_win.c
@@ -652,6 +665,11 @@ add_executable(openvpn ${SOURCE_FILES})
 add_library_deps(openvpn)
 
 target_compile_options(openvpn PRIVATE -DDEFAULT_DNS_UPDOWN=\"${DNS_UPDOWN_PATH}\")
+
+if(ENABLE_DCO_VPP)
+    target_include_directories(openvpn SYSTEM PRIVATE ${VPP_INCLUDE_DIR} ${VPP_OVPN_API_INCLUDE_DIR})
+    target_link_libraries(openvpn PRIVATE ${VPP_API_LIBRARY})
+endif()
 
 if(MINGW)
     target_compile_options(openvpn PRIVATE -municode -UUNICODE)

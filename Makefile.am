@@ -41,6 +41,7 @@ CLEANFILES = \
 	config-version.h tests/t_client.sh
 
 EXTRA_DIST = \
+	README.vpp.md \
 	contrib \
 	debug \
 	ltrc.inc \

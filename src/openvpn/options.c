@@ -98,6 +98,9 @@ const char title_string[] = PACKAGE_STRING
 #if EPOLL
     " [EPOLL]"
 #endif
+#ifdef ENABLE_DCO_VPP
+    " [DCO-VPP]"
+#endif
 #ifdef PRODUCT_TAP_DEBUG
     " [TAPDBG]"
 #endif
@@ -208,6 +211,9 @@ static const char usage_message[] =
     "                  /dev/net/tun, /dev/tun, /dev/tap, etc.\n"
 #if defined(ENABLE_DCO)
     "--disable-dco   : Do not attempt using Data Channel Offload.\n"
+#endif
+#ifdef ENABLE_DCO_VPP
+    "--vpp socket index local-ip : Mirror peers and keys to VPP.\n"
 #endif
     "--lladdr hw     : Set the link layer address of the tap device.\n"
     "--topology t    : Set --dev tun topology: 'net30', 'p2p', or 'subnet'.\n"
@@ -4345,6 +4351,26 @@ add_option(struct options *options, char *p[], bool is_inline, const char *file,
         msg(M_WARN,
             "DEPRECATED OPTION: windows-driver: In OpenVPN 2.7, the default Windows driver is ovpn-dco. "
             "If incompatible options are used, OpenVPN will fall back to tap-windows6. Wintun support has been removed.");
+    }
+#endif
+#ifdef ENABLE_DCO_VPP
+    else if (streq(p[0], "vpp") && p[1] && p[2] && p[3] && !p[4])
+    {
+        VERIFY_PERMISSION(OPT_P_GENERAL);
+        char *end;
+        errno = 0;
+        unsigned long index = strtoul(p[2], &end, 10);
+        struct in_addr local;
+        if (p[1][0] != '/' || !p[2][0] || p[2][0] == '-' || *end || errno
+            || index >= UINT32_MAX || inet_pton(AF_INET, p[3], &local) != 1
+            || local.s_addr == INADDR_ANY)
+        {
+            msg(msglevel, "--vpp requires an absolute API socket path, VPP interface index, and local IPv4 address");
+            goto err;
+        }
+        options->vpp_socket = p[1];
+        options->vpp_sw_if_index = (unsigned int)index;
+        options->vpp_local_ip = p[3];
     }
 #endif
     else if (streq(p[0], "disable-dco"))

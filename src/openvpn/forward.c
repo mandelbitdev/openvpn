@@ -27,6 +27,7 @@
 #include "syshead.h"
 
 #include "forward.h"
+#include "dco_vpp.h"
 #include "init.h"
 #include "push.h"
 #include "gremlin.h"
@@ -145,6 +146,7 @@ context_reschedule_sec(struct context *c, time_t sec)
 void
 check_dco_key_status(struct context *c)
 {
+    dco_vpp_sync(c);
     /* DCO context is not yet initialised or enabled */
     if (!dco_enabled(&c->options))
     {

@@ -268,6 +268,7 @@ struct key_state
     struct auth_deferred_status script_auth;
 
     enum dco_key_status dco_status;
+    struct dco_vpp_key *dco_vpp_key;
 };
 
 /** Control channel wrapping (--tls-auth/--tls-crypt) context */
@@ -456,6 +457,8 @@ struct tls_options
     size_t ekm_size;
 
     bool dco_enabled; /**< Whether keys have to be installed in DCO or not */
+    bool dco_vpp_enabled;
+    const char *vpp_socket;
 
     /** The app custom control protocols we should announce as supported */
     const char *acc_protocols;
@@ -732,6 +735,7 @@ struct tls_multi
     int dco_peer_id;
 
     dco_context_t *dco;
+    struct dco_vpp_context *dco_vpp;
 
     /** the protocols that are negotiated with the peer. */
     char *acc_negotiated_protocols;

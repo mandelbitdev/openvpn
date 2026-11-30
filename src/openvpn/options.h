@@ -376,6 +376,9 @@ struct options
     /* DCO is disabled and should not be used as backend driver for the
      * tun/tap device */
     bool disable_dco;
+    const char *vpp_socket;
+    const char *vpp_local_ip;
+    unsigned int vpp_sw_if_index;
 
     /* Misc parms */
     const char *username;

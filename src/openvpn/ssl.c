@@ -56,6 +56,7 @@
 
 #include "crypto_epoch.h"
 #include "ssl.h"
+#include "dco_vpp.h"
 #include "acc.h"
 #include "ssl_verify.h"
 #include "ssl_backend.h"
@@ -927,6 +928,7 @@ key_state_free(struct key_state *ks, bool clear, struct buffer *to_link)
 {
     check_keystate_buf_not_used(to_link, ks);
 
+    dco_vpp_key_free(ks);
     ks->state = S_UNDEF;
 
     key_state_ssl_free(&ks->ks_ssl);
@@ -1287,6 +1289,7 @@ tls_multi_free(struct tls_multi *multi, bool clear)
 {
     ASSERT(multi);
 
+    dco_vpp_free(multi);
     auth_set_client_reason(multi, NULL);
 
     free(multi->peer_info);
@@ -1502,6 +1505,7 @@ init_key_contexts(struct key_state *ks, struct tls_multi *multi, const struct ke
         init_key_ctx_bi(key, key2, key_direction, key_type, "Data Channel");
     }
 
+    dco_vpp_capture_key(multi, ks, key2, key_direction, key_type->cipher);
     return KEY_GEN_OK;
 }
 

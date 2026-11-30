@@ -24,6 +24,9 @@
 /* Enable internal fragmentation support */
 #define ENABLE_FRAGMENT 1
 
+/* Enable VPP integration */
+#cmakedefine ENABLE_DCO_VPP
+
 /* Enable linux data channel offload */
 #cmakedefine ENABLE_LINUXDCO
 

@@ -3296,6 +3296,13 @@ do_init_crypto_tls(struct context *c, const unsigned int flags)
         to.data_epoch_supported = true;
     }
 
+    to.dco_vpp_enabled = options->vpp_socket != NULL;
+    to.vpp_socket = options->vpp_socket;
+    if (to.dco_vpp_enabled)
+    {
+        to.data_epoch_supported = false;
+    }
+
     /* should we not xmit any packets until we get an initial
      * response from client? */
     if (to.server && (c->mode == CM_CHILD_TCP || (c->mode == CM_P2P && options->ce.proto == PROTO_TCP_SERVER)))

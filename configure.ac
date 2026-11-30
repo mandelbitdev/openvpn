@@ -1137,6 +1137,33 @@ if test "$enable_systemd" = "yes" ; then
 fi
 
 
+AC_ARG_ENABLE([dco-vpp],
+    [AS_HELP_STRING([--enable-dco-vpp], [mirror session state to the VPP OpenVPN prototype])],
+    [], [enable_dco_vpp=no])
+AC_ARG_VAR([DCO_VPP_CFLAGS], [include flags for VPP and ovpn.api.vapi.h])
+AC_ARG_VAR([DCO_VPP_LIBS], [link flags for libvapiclient])
+if test "x$enable_dco_vpp" = xyes; then
+    case "$host_os" in
+        linux*) ;;
+        *) AC_MSG_ERROR([VPP currently supports Linux only]) ;;
+    esac
+    test -n "$DCO_VPP_LIBS" || DCO_VPP_LIBS="-lvapiclient"
+    saved_CPPFLAGS="$CPPFLAGS"
+    saved_LIBS="$LIBS"
+    CPPFLAGS="$CPPFLAGS $DCO_VPP_CFLAGS"
+    LIBS="$DCO_VPP_LIBS $LIBS"
+    AC_CHECK_HEADERS([ovpn.api.vapi.h], [],
+        [AC_MSG_ERROR([VPP requires the generated ovpn.api.vapi.h and VPP development headers])])
+    AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <vapi/vapi.h>]],
+        [[vapi_ctx_t ctx; return vapi_ctx_alloc(&ctx);]])], [],
+        [AC_MSG_ERROR([VPP requires libvapiclient])])
+    CPPFLAGS="$saved_CPPFLAGS"
+    LIBS="$saved_LIBS"
+    AC_DEFINE([ENABLE_DCO_VPP], [1], [Enable the VPP OpenVPN API client])
+fi
+AC_SUBST([DCO_VPP_CFLAGS])
+AC_SUBST([DCO_VPP_LIBS])
+
 AC_MSG_CHECKING([git checkout])
 GIT_CHECKOUT="no"
 if test -n "${GIT}"; then
